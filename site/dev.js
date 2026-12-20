@@ -3,7 +3,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), match 
 const port = process.env.PORT || 3000;
 http.createServer((req, res) => {
   const url = req.url.split('?')[0];
-  if (url === '/') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); return fs.createReadStream(path.join(__dirname, 'public/index.html')).pipe(res); }
+  if (url === '/' || url === '/about/') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); return fs.createReadStream(path.join(__dirname, 'public', url, 'index.html')).pipe(res); }
   if (url !== '/api/match') { res.statusCode = 404; return res.end(); }
   const parts = []; req.on('data', d => parts.push(d)).on('end', () => {
     req.body = Buffer.concat(parts).toString(); res.status = c => { res.statusCode = c; return res; };
