@@ -1,4 +1,4 @@
-// Writes the finished text of Home and About into the HTML, for crawlers that don't run JavaScript.
+// Writes the finished text of every page into the HTML, for crawlers that don't run JavaScript.
 // Visitors never see this copy: `.js .pre` hides it and the page draws itself as usual.
 // Run after every change to the copy:  node prerender.js public/index.html public
 // Needs Chrome; set CHROME if it is not in the default place.
@@ -12,10 +12,10 @@ if (html.split(EMPTY).length !== 2) throw new Error('No single empty #root in ' 
 // runs inside the page once everything has settled: keeps text and real links, drops pictures and controls
 function clean() {
   const root = document.getElementById('root').cloneNode(true);
-  root.querySelectorAll('[aria-hidden="true"],canvas,svg,button:not(li button),input,form').forEach(e => e.remove());
+  root.querySelectorAll('[aria-hidden="true"],canvas,svg,button:not(li button),input').forEach(e => e.remove());
+  root.querySelectorAll('form').forEach(f => f.replaceWith(...f.childNodes));
   root.querySelectorAll('li button').forEach(b => { const s = document.createElement('strong'); s.append(...b.childNodes); b.replaceWith(s, ' '); });
   root.querySelectorAll('img').forEach(i => i.alt ? i.replaceWith(i.alt) : i.remove());
-  root.querySelectorAll('a[href^="#"]').forEach(a => { const [v, id] = a.getAttribute('href').slice(1).split('/'); a.setAttribute('href', ({ Main: '/', About: '/about/', Finder: '/#finder' }[v] || '/#' + v) + (id ? '#' + id : '')); });
   root.querySelectorAll('*').forEach(e => [...e.attributes].forEach(a => { if (!['href', 'id', 'lang', 'aria-label'].includes(a.name)) e.removeAttribute(a.name); }));
   document.body.innerHTML = '<!--S-->' + root.innerHTML.replace(/\s*\n\s*/g, '\n') + '<!--E-->';
 }
@@ -29,14 +29,18 @@ function draw(hash) {
 }
 const page = body => html.replace(EMPTY, () => `<div id="root"><div class="pre">${body}</div><!--/pre--></div>`);
 const swap = (s, a, b) => { if (s.split(a).length !== 2) throw new Error('Expected once: ' + a); return s.replace(a, () => b); };
-const desc = html.match(/<meta name="description" content="[^"]*">/)[0];
-let about = page(draw('#about'));
-about = swap(about, '<title>Lightning AI &amp; Consulting</title>', '<title>About us and common questions | Lightning AI &amp; Consulting</title>');
-about = swap(about, desc, '<meta name="description" content="Who runs Lightning AI &amp; Consulting, our advisors, and answers about cost, confidentiality, how we use AI and who we work with.">');
-about = swap(about, `<link rel="canonical" href="${SITE}">`, `<link rel="canonical" href="${SITE}about/">`);
-const home = page(draw(''));
-fs.mkdirSync(path.join(out, 'about'), { recursive: true });
-fs.writeFileSync(path.join(out, 'index.html'), home); fs.writeFileSync(path.join(out, 'about/index.html'), about);
+const sample = html.includes('Preview only: answers /api/match'), TITLE = '<title>Lightning AI &amp; Consulting</title>', DESC = html.match(/<meta name="description" content="[^"]*">/)[0], CANON = `<link rel="canonical" href="${SITE}">`;
+const PAGES = [
+  { dir: '', hash: '' },
+  { dir: 'about/', hash: '#about', title: 'About us and common questions', desc: 'Who runs Lightning AI &amp; Consulting, our advisors, and answers about pricing, confidentiality, how we use AI and who we work with.' },
+  // while the finder shows made-up grants it stays out of search results
+  { dir: 'finder/', hash: '#finder', title: 'Find grants that fit you', desc: 'Answer a few questions about your non-profit or research team and see grants in Canada and the United States that fit.', hide: sample },
+];
+for (const p of PAGES) {
+  let s = page(draw(p.hash));
+  if (p.dir) s = swap(swap(swap(s, TITLE, `<title>${p.title} | Lightning AI &amp; Consulting</title>`), DESC, `<meta name="description" content="${p.desc}">`), CANON, `<link rel="canonical" href="${SITE}${p.dir}">` + (p.hide ? '\n<meta name="robots" content="noindex">' : ''));
+  fs.mkdirSync(path.join(out, p.dir), { recursive: true }); fs.writeFileSync(path.join(out, p.dir, 'index.html'), s);
+}
 fs.writeFileSync(path.join(out, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n`);
-fs.writeFileSync(path.join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${SITE}</loc></url>\n  <url><loc>${SITE}about/</loc></url>\n</urlset>\n`);
-console.log('Wrote Home and About to ' + out);
+fs.writeFileSync(path.join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${PAGES.filter(p => !p.hide).map(p => `  <url><loc>${SITE}${p.dir}</loc></url>\n`).join('')}</urlset>\n`);
+console.log(`Wrote ${PAGES.length} pages to ${out}`);
